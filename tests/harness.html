@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Harness</title></head>
+<body>
+<input type="file" id="f">
+<script type="module">
+import { splitVideo, AlreadyUnderLimitError } from '../src/engine.js';
+const toB64 = async (blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+window.runSplit = async (limit) => {
+  const file = document.getElementById('f').files[0];
+  try {
+    const parts = await splitVideo(file, limit, () => {});
+    return { parts: await Promise.all(parts.map(async p => ({ name: p.name, size: p.size, blobSize: p.blob.size, b64: await toB64(p.blob) }))) };
+  } catch (e) {
+    return { error: e.message, under: e instanceof AlreadyUnderLimitError };
+  }
+};
+window.harnessReady = true;
+</script></body></html>
