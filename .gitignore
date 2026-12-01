@@ -3,3 +3,4 @@ node_modules/
 tests/fixtures/out/
 tests/out/
 tests/.core/
+dist/
