@@ -40,44 +40,84 @@ export function parsePackets(csv) {
 }
 
 /**
- * Escolhe tempos de corte (segundos, relativos ao primeiro pacote) em quadros-chave,
- * de modo que cada trecho some no máximo `targetBytes`.
+ * Planeja as partes: cada uma com início e fim em quadros-chave (segundos relativos ao primeiro
+ * pacote; `end: null` = até o fim) e no máximo `targetBytes`. A partir da segunda, cada parte
+ * recomeça no último quadro-chave ≤ (fim da anterior − overlapSec); se o recuo não couber,
+ * ele é reduzido até caber.
  */
-export function planCuts(packets, targetBytes) {
-  if (packets.length === 0) return [];
+export function planParts(packets, targetBytes, overlapSec) {
+  if (packets.length === 0) return [{ start: 0, end: null }];
   const t0 = packets.reduce((m, p) => Math.min(m, p.time), Infinity);
   const sorted = packets.map(p => ({ ...p, time: p.time - t0 })).sort((a, b) => a.time - b.time);
   const times = sorted.map(p => p.time);
   const prefix = [0];
   for (const p of sorted) prefix.push(prefix.at(-1) + p.size);
-  const before = (t) => { // bytes de pacotes com time < t
-    let lo = 0, hi = times.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid] < t) lo = mid + 1; else hi = mid; }
-    return prefix[lo];
+  const firstAtOrAfter = (arr, t) => { // primeiro índice com arr[i] >= t
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; }
+    return lo;
   };
+  const before = (t) => prefix[firstAtOrAfter(times, t)]; // bytes de pacotes com time < t
+  const total = prefix.at(-1);
 
   const videoStream = sorted.find(p => !p.key)?.stream;
   const candidates = [...new Set(sorted
     .filter(p => (videoStream === undefined || p.stream === videoStream) && p.key && p.time > 0)
     .map(p => p.time))];
-
-  const total = prefix.at(-1);
-  const cuts = [];
-  let start = 0;
-  let i = 0;
-  while (total - before(start) > targetBytes) {
-    const base = before(start);
+  const EPS = 1e-6;
+  const fitsToEnd = (s) => total - before(s) <= targetBytes;
+  // Fim mais distante (> minEnd) para uma parte que começa em s; null se nenhum cabe.
+  const furthestEnd = (s, minEnd) => {
+    const base = before(s);
     let best = null;
-    while (i < candidates.length && candidates[i] <= start) i++;
-    for (let j = i; j < candidates.length; j++) {
-      if (before(candidates[j]) - base <= targetBytes) best = j; else break;
+    for (let i = firstAtOrAfter(candidates, Math.max(s, minEnd) + EPS); i < candidates.length; i++) {
+      if (before(candidates[i]) - base <= targetBytes) best = candidates[i]; else break;
     }
-    if (best === null) throw new LimitTooSmallError();
-    start = candidates[best];
-    cuts.push(start);
-    i = best + 1;
+    return best;
+  };
+
+  const parts = [];
+  let start = 0;
+  let prevEnd = 0;
+  for (;;) {
+    if (fitsToEnd(start)) { parts.push({ start, end: null }); return parts; }
+    const end = furthestEnd(start, prevEnd);
+    if (end === null) throw new LimitTooSmallError();
+    parts.push({ start, end });
+    const lo = firstAtOrAfter(candidates, start + EPS); // primeiro candidato > start
+    let si = firstAtOrAfter(candidates, end - overlapSec + EPS) - 1; // último ≤ end − recuo
+    if (si < lo) si = lo;
+    while (candidates[si] < end - EPS && !fitsToEnd(candidates[si]) && furthestEnd(candidates[si], end) === null) si++;
+    prevEnd = end;
+    start = candidates[si];
   }
-  return cuts;
+}
+
+/** Conjunto ordenado de pontos onde o vídeo precisa ser cortado em pedaços. */
+export function boundariesOf(parts) {
+  const set = new Set();
+  for (const p of parts) {
+    if (p.start > 0) set.add(p.start);
+    if (p.end !== null) set.add(p.end);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** Segundos a repetir do fim da parte anterior (0 a 60, aceita vírgula). */
+export function parseOverlap(value) {
+  const text = String(value).trim().replace(',', '.');
+  const n = Number(text);
+  if (text === '' || !Number.isFinite(n) || n < 0 || n > 60) throw new Error('Informe quantos segundos repetir, de 0 a 60.');
+  return n;
+}
+
+/** 295 → "04:55"; 3725 → "1:02:05" */
+export function formatTime(sec) {
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 /** "Minha Festa.mp4", 3, 12 → "Minha Festa_parte03.mp4" */
@@ -88,12 +128,20 @@ export function partName(original, index, total) {
   return `${base}_parte${String(index).padStart(width, '0')}${ext}`;
 }
 
-/** Argumentos do ffmpeg para cortar tudo numa passada, sem reprocessar. */
-export function buildSplitArgs(inputPath, ext, cuts) {
-  const mp4Opts = /^(mp4|m4v|mov)$/i.test(ext) ? ['-segment_format_options', 'movflags=+faststart'] : [];
+const isMp4Like = (ext) => /^(mp4|m4v|mov)$/i.test(ext);
+
+/** Corta o vídeo em pedaços contíguos nas fronteiras dadas, numa passada, sem reprocessar. */
+export function buildSegmentArgs(inputPath, ext, boundaries) {
+  const mp4Opts = isMp4Like(ext) ? ['-segment_format_options', 'movflags=+faststart'] : [];
   return [
     '-i', inputPath, '-map', '0', '-dn', '-c', 'copy',
-    '-f', 'segment', '-segment_times', cuts.map(t => (t - 0.001).toFixed(3)).join(','),
-    '-reset_timestamps', '1', ...mp4Opts, `/out/part_%03d.${ext}`,
+    '-f', 'segment', '-segment_times', boundaries.map(t => (t - 0.001).toFixed(3)).join(','),
+    '-reset_timestamps', '1', ...mp4Opts, `/out/c_%03d.${ext}`,
   ];
+}
+
+/** Junta pedaços (listados em listPath) numa parte, sem reprocessar. */
+export function buildConcatArgs(listPath, ext, outPath) {
+  return ['-f', 'concat', '-safe', '0', '-i', listPath, '-map', '0', '-c', 'copy',
+    ...(isMp4Like(ext) ? ['-movflags', '+faststart'] : []), outPath];
 }
