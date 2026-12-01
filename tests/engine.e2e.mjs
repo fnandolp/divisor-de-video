@@ -30,7 +30,7 @@ const probe = (f, entries) => execFileSync('ffprobe', ['-v', 'error', '-show_ent
 const codecs = (f) => probe(f, 'stream=codec_type,codec_name').split('\n').sort().join('|');
 const duration = (f) => Number(probe(f, 'format=duration'));
 
-for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.mp4']) {
+for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.mp4', 'g_lowbr.ts']) {
   test(`${fixture}: partes abaixo do limite, tocáveis e completas`, { timeout: 300_000 }, async () => {
     const src = path.join(FIX, fixture);
     const limit = Math.floor(statSync(src).size * 0.35);
@@ -74,4 +74,13 @@ test('nome com acento, espaços, vírgula e % funciona', { timeout: 120_000 }, a
   assert.equal(res.error, undefined, res.error);
   assert.ok(res.parts.length >= 3);
   res.parts.forEach((p, i) => assert.equal(p.name, partName(name, i + 1, res.parts.length)));
+});
+
+test('TS: a sobrecarga do container entra na conta e basta uma tentativa', { timeout: 300_000 }, async () => {
+  const src = path.join(FIX, 'e.ts');
+  const limit = Math.floor(statSync(src).size * 0.10);
+  const res = await split('e.ts', limit);
+  assert.equal(res.error, undefined, res.error);
+  res.parts.forEach(p => assert.ok(p.size <= limit));
+  assert.equal(res.attempts, 1);
 });

@@ -100,3 +100,10 @@ test('planCuts aguenta vídeos longos (500 mil pacotes)', () => {
   assert.equal(cuts.length, 49);
   assert.equal(cuts[0], 100);
 });
+
+test('parseLimit entende ponto como separador de milhar (pt-BR)', () => {
+  assert.equal(parseLimit('2.000', 'MB'), 2_000_000_000);
+  assert.equal(parseLimit('1.500,5', 'MB'), 1_500_500_000);
+  assert.equal(parseLimit('2.5', 'MB'), 2_500_000);
+  assert.equal(parseLimit('10.25', 'MB'), 10_250_000);
+});

@@ -12,8 +12,9 @@ const toB64 = async (blob) => {
 window.runSplit = async (limit) => {
   const file = document.getElementById('f').files[0];
   try {
-    const parts = await splitVideo(file, limit, () => {});
-    return { parts: await Promise.all(parts.map(async p => ({ name: p.name, size: p.size, blobSize: p.blob.size, b64: await toB64(p.blob) }))) };
+    let attempts = 0;
+    const parts = await splitVideo(file, limit, (p) => { if (p.attempt) attempts = Math.max(attempts, p.attempt); });
+    return { attempts, parts: await Promise.all(parts.map(async p => ({ name: p.name, size: p.size, blobSize: p.blob.size, b64: await toB64(p.blob) }))) };
   } catch (e) {
     return { error: e.message, under: e instanceof AlreadyUnderLimitError };
   }

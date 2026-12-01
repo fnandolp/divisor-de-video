@@ -25,9 +25,10 @@ async function clearOut(ffmpeg) {
  * @param {File} file
  * @param {number} limitBytes
  * @param {(p: {stage: string, ratio?: number, attempt?: number}) => void} onProgress
+ * @param {{ffmpeg?: object}} [options] instância do FFmpeg já carregada (usada nos testes)
  * @returns {Promise<Array<{name: string, size: number, blob: Blob}>>}
  */
-export async function splitVideo(file, limitBytes, onProgress = () => {}) {
+export async function splitVideo(file, limitBytes, onProgress = () => {}, { ffmpeg: injected } = {}) {
   if (file.size > MAX_INPUT_BYTES) throw new Error('Vídeo maior que 2 GB: grande demais para processar no navegador.');
   if (file.size <= limitBytes) throw new AlreadyUnderLimitError();
   const dot = file.name.lastIndexOf('.');
@@ -36,7 +37,7 @@ export async function splitVideo(file, limitBytes, onProgress = () => {}) {
 
   onProgress({ stage: 'carregando' });
   const logs = [];
-  const ffmpeg = await loadFFmpeg((m) => { logs.push(m); if (logs.length > 50) logs.shift(); });
+  const ffmpeg = injected ?? await loadFFmpeg((m) => { logs.push(m); if (logs.length > 50) logs.shift(); });
   const input = '/in/' + file.name;
   const onFF = ({ progress }) => onProgress({ stage: 'cortando', ratio: Math.min(1, Math.max(0, progress)) });
 
@@ -52,9 +53,12 @@ export async function splitVideo(file, limitBytes, onProgress = () => {}) {
     try { csv = new TextDecoder().decode(await ffmpeg.readFile('/probe.csv')); await ffmpeg.deleteFile('/probe.csv'); } catch { /* sem saída */ }
     const packets = parsePackets(csv);
     if (packets.length === 0) { console.warn(logs.join('\n')); throw new Error(READ_ERROR); }
+    // Parte do arquivo é estrutura do container (muito em TS): o orçamento considera só a fração de dados.
+    const payload = packets.reduce((sum, p) => sum + p.size, 0);
+    const dataShare = Math.min(1, payload / file.size);
 
     for (let attempt = 0; attempt < SAFETY_FACTORS.length; attempt++) {
-      const cuts = planCuts(packets, Math.floor(limitBytes * SAFETY_FACTORS[attempt]));
+      const cuts = planCuts(packets, Math.floor(limitBytes * SAFETY_FACTORS[attempt] * dataShare));
       if (cuts.length === 0) continue; // cabe "em teoria", mas o arquivo é maior: aperta a margem
       onProgress({ stage: 'cortando', ratio: 0, attempt: attempt + 1 });
       await clearOut(ffmpeg);

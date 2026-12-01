@@ -13,7 +13,11 @@ export class LimitTooSmallError extends Error {
 
 /** Converte o valor digitado (aceita vírgula decimal) em bytes. */
 export function parseLimit(value, unit) {
-  const n = Number(String(value).trim().replace(',', '.'));
+  // pt-BR: vírgula é decimal e ponto é milhar ("2.000" = 2000; "1.500,5" = 1500,5). "2.5" continua 2,5.
+  let text = String(value).trim();
+  if (text.includes(',')) text = text.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(text)) text = text.replace(/\./g, '');
+  const n = Number(text);
   const mult = UNITS[unit];
   if (!mult || String(value).trim() === '' || !Number.isFinite(n) || n <= 0) {
     throw new Error('Informe um tamanho máximo válido.');

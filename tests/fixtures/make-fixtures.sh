@@ -12,4 +12,6 @@ mk c.mov        $V $A $H264 -c:a aac
 mk d.webm       $V $A -c:v libvpx -b:v 1M -g 60 -deadline realtime -cpu-used 8 -c:a libvorbis
 mk e.ts         $V $A $H264 -c:a aac -f mpegts
 mk f_noaudio.mp4 $V $H264
+# TS de bitrate baixo: a sobrecarga do container passa de 35% do arquivo
+mk g_lowbr.ts   -f lavfi -i testsrc2=size=320x180:rate=15:duration=60 -f lavfi -i sine=frequency=440:duration=60 -c:v libx264 -preset ultrafast -b:v 40k -maxrate 40k -bufsize 80k -g 30 -keyint_min 30 -sc_threshold 0 -pix_fmt yuv420p -c:a aac -b:a 24k -ac 1 -f mpegts
 ls -l
