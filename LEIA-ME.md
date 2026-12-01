@@ -18,10 +18,13 @@ O site está no arquivo `dist/divisor-de-video-site.zip`, gerado por `scripts/bu
 3. Crie uma conta gratuita quando o site pedir, para o link não expirar.
 4. Compartilhe o link gerado (algo como `https://nome-qualquer.netlify.app`) com os funcionários. Dá para trocar o nome nas configurações do site.
 
-### Opção 2: GitHub Pages
-1. Crie um repositório no GitHub e envie para ele o conteúdo descompactado do zip (`index.html`, `src/`, `vendor/`).
-2. No repositório, vá em **Settings → Pages**, escolha a branch principal e a pasta raiz (`/`), e salve.
-3. Em alguns minutos o site fica disponível em `https://<seu-usuario>.github.io/<repositorio>/`.
+### Opção 2: GitHub Pages (já configurado neste repositório)
+O arquivo `.github/workflows/pages.yml` publica o site automaticamente a cada push no branch `main`.
+1. No repositório, vá em **Settings → Pages** e, em **Source**, escolha **GitHub Actions**.
+2. Faça um push no `main` (ou rode o fluxo "Publicar no GitHub Pages" na aba **Actions**).
+3. O site fica em `https://<seu-usuario>.github.io/divisor-de-video/`.
+
+No plano gratuito do GitHub, o Pages só funciona em repositório **público**. O código não tem nada sigiloso, e os vídeos nunca saem do computador de quem usa.
 
 ### Usar só no seu computador, sem publicar
 Abrir o `index.html` com dois cliques **não funciona**: o navegador bloqueia a ferramenta de corte em arquivos locais. Em vez disso, rode um servidor local dentro da pasta descompactada (precisa do Python instalado):
