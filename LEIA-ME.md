@@ -3,7 +3,7 @@
 Página web que divide um vídeo em partes menores que um tamanho máximo, por exemplo para respeitar o limite de envio de um serviço.
 
 - Corta sem reprocessar: cada parte tem a mesma qualidade, o mesmo formato (MP4, MKV, MOV, WebM, AVI, TS…) e toca sozinha, com imagem e som.
-- Para facilitar a conferência, cada parte recomeça alguns segundos antes do fim da anterior (padrão 5 s, ajustável de 0 a 60). Como os cortes caem nos quadros-chave, a repetição pode ficar um pouco maior que o pedido. Nenhum trecho se perde, e o trecho repetido conta dentro do limite.
+- Para facilitar a conferência, cada parte recomeça alguns segundos antes do fim da anterior (padrão 5 s, ajustável de 0 a 60). Como os cortes caem nos quadros-chave, a repetição real pode ficar um pouco maior ou menor que o pedido. Ela é reduzida automaticamente quando não cabe no limite ou quando seria maior que cerca de metade de uma parte. Confira os trechos mostrados na lista. Nenhum trecho do vídeo se perde, e o trecho repetido conta dentro do limite.
 - Depois do corte, a página confere o tamanho real de cada parte. Se alguma passar do limite, ela refaz tudo com uma margem maior.
 - O vídeo é processado no próprio computador de quem usa. Nada é enviado para a internet.
 - Aceita vídeos de até 2 GB. Funciona no Chrome, Edge ou Firefox atualizados, no computador.

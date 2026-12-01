@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseLimit, parsePackets, planParts, partName, buildSegmentArgs, buildConcatArgs,
-  parseOverlap, formatTime, boundariesOf,
+  parseOverlap, formatTime, boundariesOf, layerParts,
   LimitTooSmallError, SAFETY_FACTORS, MAX_INPUT_BYTES,
 } from '../src/split-core.js';
 
@@ -82,7 +82,9 @@ test('planParts: invariantes de cobertura, tamanho e recuo', () => {
         const prev = parts[i - 1];
         assert.ok(p.start <= prev.end + 1e-9, `${tag}: buraco antes da parte ${i}`);
         if (p.end !== null) assert.ok(p.end > prev.end, `${tag}: fim não avança na parte ${i}`);
-        if (Number.isInteger(overlap) && overlap >= 1 && prev.end - prev.start > overlap && (overlap + 1) * 4400 <= target) {
+        const prevPrevEnd = i >= 2 ? parts[i - 2].end : 0;
+        assert.ok(p.start >= prevPrevEnd - 1e-9, `${tag}: parte ${i} sobrepõe a parte ${i - 2}`);
+        if (Number.isInteger(overlap) && overlap >= 1 && prev.end - overlap >= prevPrevEnd && prev.end - prev.start > overlap && (overlap + 1) * 4400 <= target) {
           assert.ok(p.start <= prev.end - overlap + 1e-9, `${tag}: recuo não respeitado na parte ${i}`);
         }
       });
@@ -135,7 +137,7 @@ test('buildSegmentArgs corta em pedaços com faststart só em mp4/mov', () => {
   assert.ok(mp4.includes('movflags=+faststart'));
   assert.deepEqual(mp4.slice(0, 2), ['-i', '/in/x.mp4']);
   assert.ok(mp4.includes('copy') && mp4.includes('segment'));
-  assert.equal(mp4.at(-1), '/out/c_%03d.mp4');
+  assert.equal(mp4.at(-1), '/out/c_%05d.mp4');
   assert.ok(!buildSegmentArgs('/in/x.mkv', 'mkv', [2]).includes('movflags=+faststart'));
 });
 
@@ -165,4 +167,28 @@ test('parseLimit entende ponto como separador de milhar (pt-BR)', () => {
   assert.equal(parseLimit('1.500,5', 'MB'), 1_500_500_000);
   assert.equal(parseLimit('2.5', 'MB'), 2_500_000);
   assert.equal(parseLimit('10.25', 'MB'), 10_250_000);
+});
+
+test('planParts: recuo grande não multiplica o número de partes', () => {
+  const ps = [];
+  for (let s = 0; s < 600; s++) {
+    ps.push({ stream: 0, time: s, size: 1000, key: true });
+    for (let f = 1; f < 10; f++) ps.push({ stream: 0, time: s + f / 10, size: 100, key: false });
+  }
+  const target = 4 * 1900; // 4 s por parte
+  const contiguous = planParts(ps, target, 0).length;
+  for (const overlap of [3, 5, 60]) {
+    const n = planParts(ps, target, overlap).length;
+    assert.ok(n <= 2 * contiguous + 1, `recuo ${overlap}: ${n} partes contra ${contiguous} sem recuo`);
+  }
+});
+
+test('layerParts separa as partes em camadas sem sobreposição', () => {
+  assert.deepEqual(layerParts([P(0, 2), P(2, 4), P(4, null)]), [[0, 1, 2]]);
+  assert.deepEqual(layerParts([P(0, 2), P(1, 3), P(2, 4), P(3, null)]), [[0, 2], [1, 3]]);
+  const parts = planParts(synthetic(), 9000, 1);
+  const layers = layerParts(parts);
+  assert.ok(layers.length <= 2);
+  assert.deepEqual(layers.flat().sort((a, b) => a - b), parts.map((_, i) => i));
+  for (const layer of layers) layer.slice(1).forEach((pi, j) => assert.ok(parts[pi].start >= parts[layer[j]].end - 1e-9));
 });

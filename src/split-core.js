@@ -43,7 +43,7 @@ export function parsePackets(csv) {
  * Planeja as partes: cada uma com início e fim em quadros-chave (segundos relativos ao primeiro
  * pacote; `end: null` = até o fim) e no máximo `targetBytes`. A partir da segunda, cada parte
  * recomeça no último quadro-chave ≤ (fim da anterior − overlapSec); se o recuo não couber,
- * ele é reduzido até caber.
+ * ele é reduzido até caber. Uma parte nunca começa antes do fim da penúltima.
  */
 export function planParts(packets, targetBytes, overlapSec) {
   if (packets.length === 0) return [{ start: 0, end: null }];
@@ -84,13 +84,28 @@ export function planParts(packets, targetBytes, overlapSec) {
     const end = furthestEnd(start, prevEnd);
     if (end === null) throw new LimitTooSmallError();
     parts.push({ start, end });
-    const lo = firstAtOrAfter(candidates, start + EPS); // primeiro candidato > start
+    // A próxima parte não pode começar antes do fim da penúltima: assim cada parte só se sobrepõe
+    // às vizinhas (as partes cabem em 2 passadas de corte) e o número de partes no máximo dobra.
+    const lo = firstAtOrAfter(candidates, Math.max(start + EPS, prevEnd - EPS));
     let si = firstAtOrAfter(candidates, end - overlapSec + EPS) - 1; // último ≤ end − recuo
     if (si < lo) si = lo;
     while (candidates[si] < end - EPS && !fitsToEnd(candidates[si]) && furthestEnd(candidates[si], end) === null) si++;
     prevEnd = end;
     start = candidates[si];
   }
+}
+
+/**
+ * Separa as partes em camadas (índices) onde nenhuma se sobrepõe a outra da mesma camada:
+ * cada camada sai de uma única passada de corte. Sem recuo, 1 camada; com recuo, 2.
+ */
+export function layerParts(parts) {
+  const layers = [];
+  parts.forEach((p, i) => {
+    const layer = layers.find(l => { const last = parts[l.at(-1)]; return last.end !== null && last.end <= p.start + 1e-6; });
+    if (layer) layer.push(i); else layers.push([i]);
+  });
+  return layers;
 }
 
 /** Conjunto ordenado de pontos onde o vídeo precisa ser cortado em pedaços. */
@@ -136,7 +151,7 @@ export function buildSegmentArgs(inputPath, ext, boundaries) {
   return [
     '-i', inputPath, '-map', '0', '-dn', '-c', 'copy',
     '-f', 'segment', '-segment_times', boundaries.map(t => (t - 0.001).toFixed(3)).join(','),
-    '-reset_timestamps', '1', ...mp4Opts, `/out/c_%03d.${ext}`,
+    '-reset_timestamps', '1', ...mp4Opts, `/out/c_%05d.${ext}`,
   ];
 }
 

@@ -18,14 +18,14 @@ Para conferir as emendas, cada parte (a partir da segunda) deve recomeçar algun
 - Corte que trava ou entra em laço com limites pequenos.
 
 ## Abordagens
-- **A) Planejar as partes com início e fim próprios e cortar cada uma separadamente** (`-ss início -t duração -c copy`, uma execução do FFmpeg por parte). **Escolhida**, por ser a única que permite partes sobrepostas sem reprocessar.
-- B) Manter o corte numa passada só com o muxer `segment`. Descartada: o `segment` só gera partes contíguas, sem sobreposição.
-- C) Reprocessar o vídeo para cortes exatos. Descartada: perde qualidade e é muito mais lenta, contra o objetivo original.
+- A) Cortar cada parte separadamente com `-ss início -t duração -c copy`. Descartada nos testes: em MKV e WebM a busca recuava um quadro-chave a mais.
+- B) Cortar em pedaços em todas as fronteiras e juntar os pedaços de cada parte (`concat`). Implementada e depois descartada na revisão: congelava vídeo com legenda, falhava com anexos/timecode e travava o ffmpeg.wasm (uma execução por parte; ele degrada após ~100 execuções).
+- **C) Partes em 2 "camadas" sem sobreposição interna, cada camada numa única passada do muxer `segment`.** **Escolhida.** Uma parte nunca começa antes do fim da penúltima, então as partes ímpares não se tocam entre si, nem as pares. Cada passada entrega as partes da sua camada inteiras, com o mesmo corte já testado em dezenas de formatos. São 2 passadas com recuo e 1 sem recuo.
 
 ## Decisões (minhas, corrija se quiser)
 - **Valores do campo:** de 0 a 60 segundos, aceitando decimais com vírgula ("2,5"). Fora dessa faixa, o botão fica desabilitado.
-- **Recuo reduzido automaticamente:** se o recuo pedido não couber no limite (um limite muito pequeno para N segundos), a página reduz o recuo dessa emenda até caber. Se nem sem recuo couber, mostra o erro de hoje, "Limite pequeno demais…".
-- **Um só caminho de corte:** com 0 s, usa o mesmo corte parte a parte. Não mantenho dois caminhos diferentes.
+- **Recuo reduzido automaticamente:** se o recuo pedido não couber no limite, ou se ele for maior que cerca de metade de uma parte (uma parte nunca começa antes do fim da penúltima), a página reduz o recuo daquela emenda. Assim o número de partes no máximo dobra. Se nem sem recuo couber, mostra o erro de hoje, "Limite pequeno demais…".
+- **Um só caminho de corte:** com 0 s, há só uma camada e uma passada, o mesmo corte de antes.
 - **Trecho de cada parte na lista:** a lista de resultados passa a mostrar o trecho do vídeo original que cada parte cobre, por exemplo `00:00 – 05:00` e `04:55 – 10:00`, para facilitar a conferência.
 - **Tentativas:** a conferência do tamanho real e as novas tentativas com margem maior continuam valendo, como hoje.
 

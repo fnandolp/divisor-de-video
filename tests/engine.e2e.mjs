@@ -29,8 +29,19 @@ async function split(fixture, limit, overlap = 5) {
 const probe = (f, entries) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'csv=p=0', f]).toString().trim();
 const codecs = (f) => probe(f, 'stream=codec_type,codec_name').split('\n').sort().join('|');
 const duration = (f) => Number(probe(f, 'format=duration'));
+// Duração real de vídeo+áudio (a do container pode incluir uma legenda que passa do fim da parte).
+function packetsOf(f, sel) {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', sel, '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', f]).toString();
+  return out.split('\n').filter(l => l.trim()).map(l => l.split(',').map(v => (v.trim() === '' ? NaN : Number(v)))).filter(([t]) => Number.isFinite(t)).sort((a, b) => a[0] - b[0]);
+}
+function avDuration(f) {
+  let lo = Infinity, hi = -Infinity;
+  for (const sel of ['v:0', 'a:0']) for (const [t, d] of packetsOf(f, sel)) { lo = Math.min(lo, t); hi = Math.max(hi, t + (Number.isFinite(d) ? d : 0)); }
+  return hi - lo;
+}
+const maxVideoGap = (f) => packetsOf(f, 'v:0').reduce((g, [t], i, a) => (i ? Math.max(g, t - a[i - 1][0]) : g), 0);
 
-for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.mp4', 'g_lowbr.ts']) {
+for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.mp4', 'g_lowbr.ts', 'h_subs.mp4', 'i_attach.mkv', 'j_tc.mov']) {
   test(`${fixture}: partes com recuo de 5 s, abaixo do limite, tocáveis e completas`, { timeout: 300_000 }, async () => {
     const src = path.join(FIX, fixture);
     const limit = Math.floor(statSync(src).size * 0.35);
@@ -49,12 +60,13 @@ for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.m
       assert.equal(codecs(f), codecs(src), `${p.name}: codecs diferentes`);
       const errs = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
       assert.equal(errs.trim(), '', `${p.name}: erros ao decodificar`);
-      total += duration(f);
-      const d = duration(f);
+      const d = avDuration(f);
+      total += d;
       assert.ok(Math.abs(d - (p.end - p.start)) <= 0.15, `${p.name}: dura ${d}, trecho ${p.start}–${p.end}`);
+      assert.ok(maxVideoGap(f) < 0.5, `${p.name}: vídeo congela por ${maxVideoGap(f)} s`);
       if (i > 0) assert.ok(p.start <= parts[i - 1].end - 5 + 1e-6, `${p.name}: recomeça em ${p.start}, anterior termina em ${parts[i - 1].end}`);
     });
-    assert.ok(total >= duration(src) - 0.1, `soma ${total} < ${duration(src)}`);
+    assert.ok(total >= avDuration(src) - 0.1, `soma ${total} < ${avDuration(src)}`);
   });
 }
 
@@ -96,6 +108,31 @@ test('recuo 0: partes contíguas, como antes', { timeout: 300_000 }, async () =>
   res.parts.slice(1).forEach((p, i) => assert.equal(p.start, res.parts[i].end));
   const dir = path.join(OUT, 'contiguo'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   let total = 0;
-  for (const p of res.parts) { const f = path.join(dir, p.name); writeFileSync(f, Buffer.from(p.b64, 'base64')); total += duration(f); }
-  assert.ok(Math.abs(total - duration(src)) <= 0.2, `soma ${total}`);
+  for (const p of res.parts) { const f = path.join(dir, p.name); writeFileSync(f, Buffer.from(p.b64, 'base64')); total += avDuration(f); }
+  assert.ok(Math.abs(total - avDuration(src)) <= 0.2, `soma ${total}`);
+});
+
+test('vídeo longo com limite pequeno: mais de 150 partes, sem travar', { timeout: 300_000 }, async () => {
+  const src = path.join(FIX, 'k_long.mp4');
+  const limit = Math.floor(statSync(src).size * 0.008);
+  const base = await split('k_long.mp4', limit, 0);
+  assert.equal(base.error, undefined, base.error);
+  const res = await split('k_long.mp4', limit, 5);
+  assert.equal(res.error, undefined, res.error);
+  assert.ok(res.parts.length > 150, `só ${res.parts.length} partes`);
+  assert.ok(res.parts.length <= 2 * base.parts.length + 1, `${res.parts.length} partes contra ${base.parts.length} sem recuo`);
+  res.parts.forEach((p, i) => {
+    assert.ok(p.size <= limit, `${p.name} grande demais`);
+    if (i > 0) assert.ok(p.start <= res.parts[i - 1].end + 1e-6, `buraco antes de ${p.name}`);
+  });
+});
+
+test('muitas divisões seguidas na mesma página', { timeout: 600_000 }, async () => {
+  const src = path.join(FIX, 'g_lowbr.ts');
+  const limit = Math.floor(statSync(src).size * 0.2);
+  for (let run = 1; run <= 40; run++) {
+    const res = await split('g_lowbr.ts', limit, 5);
+    assert.equal(res.error, undefined, `divisão ${run}: ${res.error}`);
+    assert.ok(res.parts.length >= 5, `divisão ${run}`);
+  }
 });
