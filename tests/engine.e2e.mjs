@@ -21,9 +21,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-async function split(fixture, limit) {
+async function split(fixture, limit, overlap = 5) {
   await page.setInputFiles('#f', path.join(FIX, fixture));
-  return page.evaluate((l) => window.runSplit(l), limit);
+  return page.evaluate(([l, o]) => window.runSplit(l, o), [limit, overlap]);
 }
 
 const probe = (f, entries) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'csv=p=0', f]).toString().trim();
@@ -31,7 +31,7 @@ const codecs = (f) => probe(f, 'stream=codec_type,codec_name').split('\n').sort(
 const duration = (f) => Number(probe(f, 'format=duration'));
 
 for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.mp4', 'g_lowbr.ts']) {
-  test(`${fixture}: partes abaixo do limite, tocáveis e completas`, { timeout: 300_000 }, async () => {
+  test(`${fixture}: partes com recuo de 5 s, abaixo do limite, tocáveis e completas`, { timeout: 300_000 }, async () => {
     const src = path.join(FIX, fixture);
     const limit = Math.floor(statSync(src).size * 0.35);
     const res = await split(fixture, limit);
@@ -50,6 +50,9 @@ for (const fixture of ['a.mp4', 'b.mkv', 'c.mov', 'd.webm', 'e.ts', 'f_noaudio.m
       const errs = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
       assert.equal(errs.trim(), '', `${p.name}: erros ao decodificar`);
       total += duration(f);
+      const d = duration(f);
+      assert.ok(Math.abs(d - (p.end - p.start)) <= 0.15, `${p.name}: dura ${d}, trecho ${p.start}–${p.end}`);
+      if (i > 0) assert.ok(p.start <= parts[i - 1].end - 5 + 1e-6, `${p.name}: recomeça em ${p.start}, anterior termina em ${parts[i - 1].end}`);
     });
     assert.ok(total >= duration(src) - 0.1, `soma ${total} < ${duration(src)}`);
   });
@@ -70,7 +73,7 @@ test('nome com acento, espaços, vírgula e % funciona', { timeout: 120_000 }, a
   const name = 'Festa de aniversário, João 100%.mp4';
   await page.setInputFiles('#f', { name, mimeType: 'video/mp4', buffer: readFileSync(src) });
   const limit = Math.floor(statSync(src).size * 0.35);
-  const res = await page.evaluate((l) => window.runSplit(l), limit);
+  const res = await page.evaluate((l) => window.runSplit(l, 5), limit);
   assert.equal(res.error, undefined, res.error);
   assert.ok(res.parts.length >= 3);
   res.parts.forEach((p, i) => assert.equal(p.name, partName(name, i + 1, res.parts.length)));
@@ -79,8 +82,20 @@ test('nome com acento, espaços, vírgula e % funciona', { timeout: 120_000 }, a
 test('TS: a sobrecarga do container entra na conta e basta uma tentativa', { timeout: 300_000 }, async () => {
   const src = path.join(FIX, 'e.ts');
   const limit = Math.floor(statSync(src).size * 0.10);
-  const res = await split('e.ts', limit);
+  const res = await split('e.ts', limit, 0);
   assert.equal(res.error, undefined, res.error);
   res.parts.forEach(p => assert.ok(p.size <= limit));
   assert.equal(res.attempts, 1);
+});
+
+test('recuo 0: partes contíguas, como antes', { timeout: 300_000 }, async () => {
+  const src = path.join(FIX, 'a.mp4');
+  const limit = Math.floor(statSync(src).size * 0.35);
+  const res = await split('a.mp4', limit, 0);
+  assert.equal(res.error, undefined, res.error);
+  res.parts.slice(1).forEach((p, i) => assert.equal(p.start, res.parts[i].end));
+  const dir = path.join(OUT, 'contiguo'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  let total = 0;
+  for (const p of res.parts) { const f = path.join(dir, p.name); writeFileSync(f, Buffer.from(p.b64, 'base64')); total += duration(f); }
+  assert.ok(Math.abs(total - duration(src)) <= 0.2, `soma ${total}`);
 });

@@ -9,12 +9,12 @@ const toB64 = async (blob) => {
   let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
-window.runSplit = async (limit) => {
+window.runSplit = async (limit, overlap = 0) => {
   const file = document.getElementById('f').files[0];
   try {
     let attempts = 0;
-    const parts = await splitVideo(file, limit, (p) => { if (p.attempt) attempts = Math.max(attempts, p.attempt); });
-    return { attempts, parts: await Promise.all(parts.map(async p => ({ name: p.name, size: p.size, blobSize: p.blob.size, b64: await toB64(p.blob) }))) };
+    const parts = await splitVideo(file, limit, (p) => { if (p.attempt) attempts = Math.max(attempts, p.attempt); }, { overlapSec: overlap });
+    return { attempts, parts: await Promise.all(parts.map(async p => ({ name: p.name, size: p.size, start: p.start, end: p.end, blobSize: p.blob.size, b64: await toB64(p.blob) }))) };
   } catch (e) {
     return { error: e.message, under: e instanceof AlreadyUnderLimitError };
   }
