@@ -76,7 +76,8 @@
     font: 500 16px var(--font-mono); color: var(--fg); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
   }
-  #limit { width: 9ch; flex: 1 1 9ch; max-width: 16ch; font-variant-numeric: tabular-nums; }
+  #limit, #overlap { width: 9ch; flex: 1 1 9ch; max-width: 16ch; font-variant-numeric: tabular-nums; }
+  .unit-label { align-self: center; color: var(--muted); }
   input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0; }
 
@@ -97,6 +98,7 @@
   #results li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
   #results li:first-child { border-top: 0; }
   #results .name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 13px; }
+  #results .range { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #results .size { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #results a { color: var(--accent); font-weight: 600; text-decoration: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: 6px; }
   #results a:hover { background: var(--accent-soft); }
@@ -133,6 +135,15 @@
         </select>
       </div>
       <p class="hint">1 MB = 1.000.000 bytes. As partes ficam um pouco abaixo do limite, por segurança.</p>
+    </div>
+
+    <div class="field">
+      <label class="lbl" for="overlap">Repetir do fim da parte anterior</label>
+      <div class="limit-row">
+        <input type="text" id="overlap" inputmode="decimal" autocomplete="off" value="5">
+        <span class="unit-label">segundos</span>
+      </div>
+      <p class="hint">Facilita conferir as emendas. Use 0 para não repetir.</p>
     </div>
 
     <button class="primary" id="start" disabled>Dividir vídeo</button>

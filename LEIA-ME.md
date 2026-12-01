@@ -3,7 +3,7 @@
 Página web que divide um vídeo em partes menores que um tamanho máximo, por exemplo para respeitar o limite de envio de um serviço.
 
 - Corta sem reprocessar: cada parte tem a mesma qualidade, o mesmo formato (MP4, MKV, MOV, WebM, AVI, TS…) e toca sozinha, com imagem e som.
-- Os cortes caem nos quadros-chave do vídeo. Por isso uma parte pode repetir uma fração de segundo do fim da anterior, mas nenhum trecho se perde.
+- Para facilitar a conferência, cada parte recomeça alguns segundos antes do fim da anterior (padrão 5 s, ajustável de 0 a 60). Como os cortes caem nos quadros-chave, a repetição pode ficar um pouco maior que o pedido. Nenhum trecho se perde, e o trecho repetido conta dentro do limite.
 - Depois do corte, a página confere o tamanho real de cada parte. Se alguma passar do limite, ela refaz tudo com uma margem maior.
 - O vídeo é processado no próprio computador de quem usa. Nada é enviado para a internet.
 - Aceita vídeos de até 2 GB. Funciona no Chrome, Edge ou Firefox atualizados, no computador.
@@ -39,7 +39,8 @@ Depois abra http://localhost:8000 no navegador.
 1. Abra a página e espere "Pronto para dividir." Na primeira vez, ela baixa a ferramenta de corte (cerca de 30 MB); depois o navegador guarda.
 2. Escolha ou arraste o vídeo.
 3. Informe o tamanho máximo de cada parte, em MB ou GB. 1 MB = 1.000.000 bytes; é a conta mais conservadora, então as partes cabem mesmo em serviços que contam MB de outro jeito.
-4. Clique em **Dividir vídeo** e baixe as partes, uma a uma ou com **Baixar todas**. Na primeira vez, o navegador pode perguntar se permite baixar vários arquivos.
+4. Em **Repetir do fim da parte anterior**, escolha quantos segundos cada parte repete da anterior (0 para não repetir).
+5. Clique em **Dividir vídeo** e baixe as partes, uma a uma ou com **Baixar todas**. Na primeira vez, o navegador pode perguntar se permite baixar vários arquivos. Ao lado de cada parte aparece o trecho do vídeo original que ela cobre (por exemplo `04:55 – 10:00`).
 
 As partes recebem o nome do vídeo original seguido de `_parte01`, `_parte02`…
 

@@ -76,3 +76,47 @@ test('mostra nome e tamanho do arquivo escolhido', async () => {
   assert.match(info, /15,8 MB/);
   await page.close();
 });
+
+test('campo de recuo começa com 5 segundos', async () => {
+  const page = await openPage();
+  assert.equal(await page.inputValue('#overlap'), '5');
+  await page.close();
+});
+
+test('recuo inválido desabilita o botão', async () => {
+  const page = await openPage();
+  await page.setInputFiles('#file', A);
+  await page.fill('#limit', '5,5');
+  for (const bad of ['61', '-1', 'abc']) {
+    await page.fill('#overlap', bad);
+    assert.equal(await page.isDisabled('#start'), true, bad);
+  }
+  await page.fill('#overlap', '2,5');
+  assert.equal(await page.isDisabled('#start'), false);
+  await page.close();
+});
+
+test('lista mostra o trecho de cada parte, com recuo de 5 s', { timeout: 300_000 }, async () => {
+  const page = await openPage();
+  await page.setInputFiles('#file', A);
+  await page.fill('#limit', '5,5');
+  await page.fill('#overlap', '5');
+  await page.click('#start');
+  await page.waitForSelector('#results a[download]', { timeout: 240_000 });
+  const ranges = await page.$$eval('#results .range', els => els.map(e => e.textContent));
+  const links = await page.$$eval('#results a[download]', as => as.length);
+  assert.equal(ranges.length, links);
+  const secs = (t) => t.split(':').reduce((acc, x) => acc * 60 + Number(x), 0);
+  const parsed = ranges.map(r => { const m = r.match(/^([\d:]+) – ([\d:]+)$/); assert.ok(m, r); return [secs(m[1]), secs(m[2])]; });
+  assert.equal(parsed[0][0], 0);
+  parsed.slice(1).forEach(([start], i) => assert.ok(start <= parsed[i][1] - 5, `${ranges[i + 1]} vs ${ranges[i]}`));
+  await page.close();
+});
+
+test('lembra o último recuo usado', async () => {
+  const page = await openPage();
+  await page.fill('#overlap', '7');
+  await page.reload();
+  assert.equal(await page.inputValue('#overlap'), '7');
+  await page.close();
+});

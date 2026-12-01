@@ -1,11 +1,11 @@
 // Interface: liga os controles da página ao motor de divisão.
 import { splitVideo, AlreadyUnderLimitError } from './engine.js';
 import { loadFFmpeg } from './ffmpeg-loader.js';
-import { parseLimit } from './split-core.js';
+import { parseLimit, parseOverlap, formatTime } from './split-core.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  file: $('file'), drop: $('drop'), fileinfo: $('fileinfo'), limit: $('limit'), unit: $('unit'),
+  file: $('file'), drop: $('drop'), fileinfo: $('fileinfo'), limit: $('limit'), unit: $('unit'), overlap: $('overlap'),
   start: $('start'), status: $('status'), progress: $('progress'), error: $('error'),
   panel: $('results-panel'), title: $('results-title'), results: $('results'), strip: $('strip'), all: $('download-all'),
 };
@@ -27,15 +27,18 @@ function showError(msg) { els.error.textContent = msg; els.error.hidden = !msg; 
 function currentLimit() {
   try { return parseLimit(els.limit.value, els.unit.value); } catch { return null; }
 }
-function refresh() { els.start.disabled = busy || !file || currentLimit() === null; }
+function currentOverlap() {
+  try { return parseOverlap(els.overlap.value); } catch { return null; }
+}
+function refresh() { els.start.disabled = busy || !file || currentLimit() === null || currentOverlap() === null; }
 
 function saveLimit() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ value: els.limit.value, unit: els.unit.value })); } catch { /* sem armazenamento */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ value: els.limit.value, unit: els.unit.value, overlap: els.overlap.value })); } catch { /* sem armazenamento */ }
 }
 function restoreLimit() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (saved) { els.limit.value = saved.value ?? ''; if (saved.unit === 'MB' || saved.unit === 'GB') els.unit.value = saved.unit; }
+    if (saved) { els.limit.value = saved.value ?? ''; if (saved.unit === 'MB' || saved.unit === 'GB') els.unit.value = saved.unit; if (typeof saved.overlap === 'string') els.overlap.value = saved.overlap; }
   } catch { /* sem armazenamento */ }
 }
 
@@ -69,9 +72,10 @@ function renderResults(parts, limit) {
 
     const li = document.createElement('li');
     const name = document.createElement('span'); name.className = 'name'; name.textContent = p.name;
+    const range = document.createElement('span'); range.className = 'range'; range.textContent = `${formatTime(p.start)} – ${formatTime(p.end)}`;
     const size = document.createElement('span'); size.className = 'size'; size.textContent = mb(p.size);
     const a = document.createElement('a'); a.href = url; a.download = p.name; a.textContent = 'Baixar';
-    li.append(name, size, a);
+    li.append(name, range, size, a);
     els.results.append(li);
   }
   els.panel.hidden = false;
@@ -89,7 +93,8 @@ let lastAttempt = 1;
 
 async function start() {
   const limit = currentLimit();
-  if (!file || limit === null || busy) return;
+  const overlapSec = currentOverlap();
+  if (!file || limit === null || overlapSec === null || busy) return;
   busy = true; refresh();
   saveLimit();
   clearResults();
@@ -100,7 +105,7 @@ async function start() {
       if (p.attempt) lastAttempt = p.attempt;
       const text = STAGES[p.stage]({ ...p, attempt: p.attempt ?? lastAttempt });
       setStatus(text, p.stage === 'cortando' ? (p.ratio ?? null) : null);
-    });
+    }, { overlapSec });
     renderResults(parts, limit);
   } catch (e) {
     if (e instanceof AlreadyUnderLimitError) setStatus(e.message);
@@ -120,6 +125,8 @@ async function downloadAll() {
 els.file.addEventListener('change', () => chooseFile(els.file.files[0]));
 els.limit.addEventListener('input', () => { refresh(); saveLimit(); });
 els.unit.addEventListener('change', () => { refresh(); saveLimit(); });
+els.overlap.addEventListener('input', () => { refresh(); saveLimit(); });
+els.overlap.addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
 els.start.addEventListener('click', start);
 els.all.addEventListener('click', downloadAll);
 els.limit.addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
