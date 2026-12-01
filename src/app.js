@@ -83,6 +83,7 @@ const STAGES = {
   analisando: () => 'Analisando o vídeo…',
   cortando: (p) => `Cortando o vídeo${p.attempt > 1 ? ` (tentativa ${p.attempt}, com margem maior)` : ''}…`,
   conferindo: () => 'Conferindo o tamanho das partes…',
+  montando: (p) => `Montando a parte ${p.part} de ${p.total}…`,
 };
 let lastAttempt = 1;
 
