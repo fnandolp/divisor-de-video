@@ -100,6 +100,7 @@ test('lista mostra o trecho de cada parte, com recuo de 5 s', { timeout: 300_000
   const page = await openPage();
   await page.setInputFiles('#file', A);
   await page.fill('#limit', '5,5');
+  await page.selectOption('#unit', 'MB');
   await page.fill('#overlap', '5');
   await page.click('#start');
   await page.waitForSelector('#results a[download]', { timeout: 240_000 });
