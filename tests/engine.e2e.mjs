@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync, statSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, startServer, openBrowser } from './helpers.mjs';
 import { partName } from '../src/split-core.js';
@@ -63,4 +63,15 @@ test('limite menor que um intervalo entre quadros-chave é recusado', { timeout:
 test('vídeo já abaixo do limite não é dividido', { timeout: 120_000 }, async () => {
   const res = await split('a.mp4', statSync(path.join(FIX, 'a.mp4')).size);
   assert.equal(res.under, true);
+});
+
+test('nome com acento, espaços, vírgula e % funciona', { timeout: 120_000 }, async () => {
+  const src = path.join(FIX, 'a.mp4');
+  const name = 'Festa de aniversário, João 100%.mp4';
+  await page.setInputFiles('#f', { name, mimeType: 'video/mp4', buffer: readFileSync(src) });
+  const limit = Math.floor(statSync(src).size * 0.35);
+  const res = await page.evaluate((l) => window.runSplit(l), limit);
+  assert.equal(res.error, undefined, res.error);
+  assert.ok(res.parts.length >= 3);
+  res.parts.forEach((p, i) => assert.equal(p.name, partName(name, i + 1, res.parts.length)));
 });

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Divisor de Vídeo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600;700&display=swap">
+<style>
+  /* Layout: uma coluna estreita de ferramenta; a "fita" de partes é o único elemento gráfico. */
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --fg: #16181d;
+    --muted: #5b6170;
+    --line: #dde0e6;
+    --accent: #e8590c;
+    --accent-fg: #ffffff;
+    --accent-soft: #fdeadf;
+    --ok: #2b8a3e;
+    --danger: #c92a2a;
+    --danger-soft: #fdecec;
+    --font-display: "Sora", "Segoe UI", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111317; --surface: #1a1d23; --fg: #eceef2; --muted: #9aa1ae; --line: #2c3039;
+      --accent: #ff7a2f; --accent-fg: #1a0d04; --accent-soft: #3a2416;
+      --ok: #69db7c; --danger: #ff8787; --danger-soft: #3b1d1f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111317; --surface: #1a1d23; --fg: #eceef2; --muted: #9aa1ae; --line: #2c3039;
+    --accent: #ff7a2f; --accent-fg: #1a0d04; --accent-soft: #3a2416;
+    --ok: #69db7c; --danger: #ff8787; --danger-soft: #3b1d1f;
+    color-scheme: dark;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 15px/1.55 var(--font-body);
+    padding-block: 40px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 24px; }
+  header { display: grid; gap: 6px; }
+  h1 { font: 700 clamp(26px, 5vw, 34px)/1.15 var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  .lead { margin: 0; color: var(--muted); max-width: 60ch; }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 18px; }
+
+  .drop {
+    display: grid; place-items: center; gap: 6px; text-align: center;
+    border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop strong { font-weight: 600; }
+  .drop span { color: var(--muted); font-size: 13px; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #fileinfo { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; margin: 0; min-width: 0; }
+
+  .field { display: grid; gap: 6px; }
+  label.lbl { font-weight: 600; font-size: 13px; letter-spacing: .02em; }
+  .limit-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="text"], select {
+    font: 500 16px var(--font-mono); color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  }
+  #limit { width: 9ch; flex: 1 1 9ch; max-width: 16ch; font-variant-numeric: tabular-nums; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; }
+
+  button.primary {
+    font: 600 16px var(--font-body); color: var(--accent-fg); background: var(--accent);
+    border: 0; border-radius: 8px; padding: 12px 20px; cursor: pointer; justify-self: start;
+  }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+
+  .progress-wrap { display: grid; gap: 8px; }
+  #status { margin: 0; font-weight: 500; }
+  progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  #error { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-weight: 500; }
+
+  .strip { display: flex; gap: 3px; height: 14px; }
+  .strip i { display: block; background: var(--accent); border-radius: 3px; min-width: 4px; }
+  #results { list-style: none; margin: 0; padding: 0; display: grid; }
+  #results li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  #results li:first-child { border-top: 0; }
+  #results .name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 13px; }
+  #results .size { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #results a { color: var(--accent); font-weight: 600; text-decoration: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: 6px; }
+  #results a:hover { background: var(--accent-soft); }
+  .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .results-head h2 { font: 600 18px var(--font-display); margin: 0; }
+  button.secondary { font: 600 14px var(--font-body); color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .privacy { color: var(--muted); font-size: 13px; margin: 0; }
+  .privacy b { color: var(--ok); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Divisor de Vídeo</h1>
+    <p class="lead">Corta um vídeo em partes menores que o limite de envio, sem perder qualidade. Cada parte mantém o formato original e toca sozinha.</p>
+  </header>
+
+  <section class="panel" aria-label="Configuração">
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept="video/*,.mkv,.ts,.m2ts,.avi,.flv">
+      <strong>Escolha um vídeo ou arraste-o para cá</strong>
+      <span>MP4, MKV, MOV, WebM, AVI, TS… até 2 GB</span>
+    </label>
+    <p id="fileinfo" hidden></p>
+
+    <div class="field">
+      <label class="lbl" for="limit">Tamanho máximo de cada parte</label>
+      <div class="limit-row">
+        <input type="text" id="limit" inputmode="decimal" autocomplete="off" placeholder="ex.: 100">
+        <select id="unit" aria-label="Unidade">
+          <option value="MB">MB</option>
+          <option value="GB">GB</option>
+        </select>
+      </div>
+      <p class="hint">1 MB = 1.000.000 bytes. As partes ficam um pouco abaixo do limite, por segurança.</p>
+    </div>
+
+    <button class="primary" id="start" disabled>Dividir vídeo</button>
+    <p class="privacy"><b>Privado:</b> o vídeo é processado no seu computador; nada é enviado para a internet.</p>
+  </section>
+
+  <section class="progress-wrap" aria-live="polite">
+    <p id="status"></p>
+    <progress id="progress" max="1" hidden></progress>
+    <p id="error" role="alert" hidden></p>
+  </section>
+
+  <section class="panel" id="results-panel" hidden aria-label="Partes geradas">
+    <div class="results-head">
+      <h2 id="results-title">Partes</h2>
+      <button class="secondary" id="download-all">Baixar todas</button>
+    </div>
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <ul id="results"></ul>
+  </section>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
